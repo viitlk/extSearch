@@ -83,7 +83,7 @@ async def fetch(
     blocked / needs_proxy / rate_limited / network / not_found.
     """
     host = urllib.parse.urlsplit(url).hostname or ""
-    key = f"{profile or 'plain'}:{url}:{json.dumps(params or {}, sort_keys=True)}"
+    key = json.dumps([profile, url, params or {}, headers or {}, as_json], sort_keys=True)
     if ttl:
         hit = cache_get(key)
         if hit is not None:
@@ -115,6 +115,14 @@ async def fetch(
             continue
 
         status = resp.status_code
+        if (status == 403 and
+                getattr(resp, "headers", {}).get("cf-mitigated") == "challenge"):
+            raise ExtSearchError(
+                "blocked", f"{host}: Cloudflare challenge; API access was not granted",
+                hint="request an approved API integration or access authorization from the service operator",
+                source=source,
+                details={"http_status": status, "reason": "cloudflare_challenge"},
+            )
         # 423 (Locked) is what some marketplaces return to a burned proxy.
         if status in (401, 403, 407, 423, 429, 444, 503):
             if chosen:
@@ -139,6 +147,8 @@ async def fetch(
             last_err = ExtSearchError("server_error", f"{host}: HTTP {status}", source=source)
             await asyncio.sleep(1.5 * (attempt + 1))
             continue
+        if status >= 400:
+            raise ExtSearchError("http_error", f"{host}: HTTP {status}", source=source)
 
         body = resp.text
         if len(body) > MAX_BODY:

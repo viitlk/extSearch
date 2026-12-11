@@ -21,7 +21,7 @@ from extsearch import REGISTRY, ExtSearchError, compare, freelance_search, parse
 from extsearch.marketplaces.adapters import money
 from extsearch.search import search, select, sources_catalog
 
-OFFLINE = os.environ.get("EXTSEARCH_OFFLINE") == "1"
+OFFLINE = os.environ.get("EXTSEARCH_OFFLINE", "1" if "pytest" in sys.modules else "0") == "1"
 FAILED: list[str] = []
 
 
@@ -30,6 +30,7 @@ def check(name: str, condition: bool, detail: str = "") -> None:
     print(f"[{status}] {name}{(' — ' + detail) if detail else ''}")
     if not condition:
         FAILED.append(name)
+        raise AssertionError(f"{name}: {detail}")
 
 
 def test_units() -> None:
@@ -58,7 +59,7 @@ def test_units() -> None:
     check("resolve marketplace", wanted == ["ozon"])
 
 
-async def test_network() -> None:
+async def run_network_checks() -> None:
     result = await search("fifine k669", where="ua", limit=5, per_source_limit=3)
     check("search ua", bool(result["items"]), f'{len(result["items"])} items')
 
@@ -130,7 +131,7 @@ def main() -> int:
     if OFFLINE:
         print("\noffline mode: network tests skipped")
     else:
-        asyncio.run(test_network())
+        asyncio.run(run_network_checks())
     print()
     if FAILED:
         print("FAILED:", ", ".join(FAILED))
@@ -146,7 +147,7 @@ def test_units_pytest() -> None:
 
 def test_network_pytest() -> None:
     if not OFFLINE:
-        asyncio.run(test_network())
+        asyncio.run(run_network_checks())
 
 
 def test_api_pytest() -> None:

@@ -1,19 +1,18 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "extsearch"
 dynamic = ["version"]
-description = "Product search across marketplaces of many countries: library, MCP server and HTTP API"
+description = "Marketplace, developer and research search: Python library, CLI, MCP and HTTP API"
 requires-python = ">=3.10"
 readme = "README.md"
-license = { text = "MIT" }
+license = "MIT"
 authors = [{ name = "viitlk" }]
 keywords = ["marketplaces", "scraping", "search", "mcp", "prices", "olx", "amazon"]
 classifiers = [
     "Programming Language :: Python :: 3",
-    "License :: OSI Approved :: MIT License",
     "Operating System :: OS Independent",
 ]
 dependencies = [
@@ -26,7 +25,7 @@ mcp = ["mcp>=2.0"]
 api = ["fastapi>=0.110", "uvicorn>=0.30"]
 browser = ["playwright>=1.40"]
 all = ["mcp>=2.0", "fastapi>=0.110", "uvicorn>=0.30", "playwright>=1.40"]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "ruff>=0.12", "httpx>=0.27"]
 
 [project.scripts]
 extsearch = "extsearch.cli:main"
