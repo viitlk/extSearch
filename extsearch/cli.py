@@ -109,6 +109,20 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--network", action="store_true",
                    help="opt in to one bounded Rozetka public search check (no cards)")
 
+    p = sub.add_parser("discover", help="explicit developer/research search via public APIs")
+    p.add_argument("kind", choices=("repositories", "issues", "questions", "packages", "papers", "feeds", "components"))
+    p.add_argument("query")
+    p.add_argument("-n", "--limit", type=int, default=10)
+    p.add_argument("--page", type=int, default=1)
+    p.add_argument("--filters", default="{}", help="provider-specific JSON object")
+
+    p = sub.add_parser("saved", help="explicit local saved searches; never schedules background requests")
+    p.add_argument("action", choices=("list", "save", "run", "history", "delete"))
+    p.add_argument("name", nargs="?")
+    p.add_argument("--kind")
+    p.add_argument("--query")
+    p.add_argument("--options", default="{}", help="JSON search options; never include secrets")
+
     p = sub.add_parser("rozetka", help="read-only Rozetka API operation")
     p.add_argument("operation")
     p.add_argument("--arguments", default="{}", help="JSON object with operation arguments")
@@ -135,6 +149,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--json", action="store_true")
     p.add_argument("--progress", action="store_true",
                    help="live progress bar on stderr")
+    p.add_argument("--deadline", type=float, default=45, help="overall search budget, seconds")
+    p.add_argument("--concurrency", type=int, default=6)
+    p.add_argument("--no-hydrate", action="store_true",
+                   help="Rozetka IDs/links only; do not request cards")
 
     p = sub.add_parser("compare", help="same product across sources, best price first")
     p.add_argument("query")
@@ -221,6 +239,23 @@ def run(argv: list[str] | None = None) -> int:
             return _fail(ExtSearchError("bad_argument", str(exc)))
 
     try:
+        if args.command in ("discover", "saved"):
+            try:
+                options = json.loads(args.filters if args.command == "discover" else args.options)
+                if not isinstance(options, dict):
+                    raise ValueError("options must be a JSON object")
+            except ValueError as exc:
+                return _fail(ExtSearchError("bad_argument", str(exc)))
+            if args.command == "discover":
+                from .discovery import discovery_search
+                result = asyncio.run(discovery_search(
+                    args.kind, args.query, limit=args.limit, page=args.page, filters=options))
+            else:
+                from .saved import saved_search
+                result = asyncio.run(saved_search(
+                    args.action, args.name, args.kind, args.query, options))
+            _print(result, True)
+            return 0
         if args.command == "doctor":
             from .doctor import diagnose, format_report
             report = asyncio.run(diagnose(network=args.network))
@@ -247,6 +282,7 @@ def run(argv: list[str] | None = None) -> int:
                 details=args.details, per_source_limit=args.per_source,
                 free_only=args.free, include_urls=True,
                 progress=_progress_printer() if args.progress else None,
+                deadline=args.deadline, concurrency=args.concurrency, hydrate=not args.no_hydrate,
             ))
             if args.json:
                 _print(result, True)

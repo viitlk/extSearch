@@ -309,7 +309,8 @@ def _reference(product_id: int, error: str) -> dict[str, Any]:
 async def search_products(query: str, *, limit: int = 10, page: int = 1,
                            price_min: float | None = None, price_max: float | None = None,
                            sort: str | None = None, strict: bool = False,
-                           include_urls: bool = True, **_: Any) -> dict[str, Any]:
+                           include_urls: bool = True, hydrate: bool = True,
+                           **_: Any) -> dict[str, Any]:
     from .catalog import _finish
 
     limit = max(1, min(_positive(limit, "limit"), 50))
@@ -326,7 +327,7 @@ async def search_products(query: str, *, limit: int = 10, page: int = 1,
         raise ExtSearchError("bad_response", "Rozetka returned invalid product IDs", source="rozetka") from None
     hydration_error = None
     try:
-        products = await client.get_products(ids) if ids else []
+        products = await client.get_products(ids) if ids and hydrate else []
     except ExtSearchError as exc:
         # Preserve public search results without retrying protected hosts or
         # inventing product data. Raw API operations still report their errors.
@@ -338,7 +339,8 @@ async def search_products(query: str, *, limit: int = 10, page: int = 1,
         raise ExtSearchError("bad_response", "Rozetka details did not return a list", source="rozetka")
     by_id = {str(p["id"]): p for p in products if isinstance(p, dict) and p.get("id")}
     rows = [normalize_product(by_id[str(i)], query) if str(i) in by_id
-            else _reference(i, hydration_error["error"] if hydration_error else "missing_details")
+            else _reference(i, hydration_error["error"] if hydration_error else
+                            "missing_details" if hydrate else "not_requested")
             for i in ids]
     quantities = data.get("quantities") or {}
     if not isinstance(quantities, dict):

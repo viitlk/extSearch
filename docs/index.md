@@ -10,6 +10,7 @@ Start here, then jump to the page you need.
 | Page | For |
 |---|---|
 | [Library](library.md) | Python API: search, product cards, catalog, proxies, errors |
+| [Discovery and saved searches](discovery.md) | GitHub, Q&A, packages, papers, feeds, components and local observations |
 | [HTTP API](api.md) | endpoints, request/response bodies, status codes |
 | [MCP server](mcp.md) | tools, client configuration, prompt patterns |
 | [Architecture](architecture.md) | request flow, adapter contract, network layer, ranking |

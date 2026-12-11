@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "extsearch"
 dynamic = ["version"]
-description = "Product search across marketplaces of many countries: library, MCP server and HTTP API"
+description = "Marketplace, developer and research search: Python library, CLI, MCP and HTTP API"
 requires-python = ">=3.10"
 readme = "README.md"
 license = "MIT"

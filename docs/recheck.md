@@ -1,22 +1,22 @@
 # Full-project recheck
 
-Local review snapshot: **2026-12-11**. These are local results, not a claim
-that hosted CI has run or that this checkout is already published.
+Local review snapshot: **2026-12-11**. Local checks and hosted CI evidence
+are distinguished below; this does not mean release preparation is published.
 
 ## Verified results
 
 | Check | Result |
 |---|---|
-| Python 3.10.22 | 146 tests passed |
-| Python 3.12.16 | 146 tests passed |
-| Python 3.14.10 | 146 tests passed |
+| Python 3.10.22 | 195 tests passed |
+| Python 3.12.16 | 195 tests passed |
+| Python 3.14.10 | 195 tests passed |
 | Ruff, whole repository | passed |
-| Coverage, Python 3.14 | 46% overall; Rozetka module 87%; doctor 98% |
+| Coverage, Python 3.14 | 51% overall; Rozetka 87%; doctor 98%; discovery 85%; saved searches 90% |
 | Build | sdist and wheel succeeded |
 | Clean wheel installation, outside source directory | imports from site-packages |
 | Installed entry points | extsearch, extsearch-api, extsearch-mcp --help passed |
 | Installed HTTP facade | health, OpenAPI, 23-operation discovery, invalid input passed |
-| MCP stdio protocol | initialize and tools/list passed; 12 tools |
+| MCP stdio protocol | installed 2.3.0 wheel: initialize and tools/list passed; 21 tools |
 
 One Python 3.10 dependency warning remains: FastAPI uses a deprecated
 OpenTelemetry log module. It is not a test failure or an extsearch warning.
@@ -33,8 +33,14 @@ OpenTelemetry log module. It is not a test failure or an extsearch warning.
 - Tested normal and partial search through Python, CLI, HTTP and MCP wrappers.
 - SSE tests cover full result delivery, a single error event and cancellation
   on disconnection.
-- Added offline CI on Python 3.10, 3.12 and 3.14. The workflow has not yet run
-  on GitHub; equivalent commands were run locally.
+- Discovery categories use synthetic API fixtures, with argument rejection,
+  attribution, feed parsing, refusal/cooldown, cache isolation and secret-redaction
+  checks. Mouser and DigiKey have no production-account verification.
+- Saved-query tests cover explicit storage, deletion, bounded observations and
+  missing-data semantics. Search budget tests cover concurrency and cancellation.
+- Offline CI on Python 3.10, 3.12 and 3.14 passed on GitHub for commit `3cfa860`:
+  https://github.com/viitlk/extSearch/actions/runs/48853399950 .
+  Subsequent version-preparation edits still require their own hosted run.
 
 ## Live checks (ordinary requests, no challenge bypass)
 
@@ -46,10 +52,17 @@ OpenTelemetry log module. It is not a test failure or an extsearch warning.
 | Rozetka characteristics | JSON list returned |
 | Modrinth public search | JSON hits returned |
 | example.com | HTML returned |
+| GitHub repositories / issues | one result returned by each public search, without a token |
+| Stack Exchange | one question returned, without an application key |
+| npm / PyPI | npm search and exact `requests` metadata lookup each returned one result |
+| Crossref | one bibliographic result returned |
 
 No claim is made that all 39 marketplaces or all 23 Rozetka operations were
 live-verified. No mass requests, regional proxy tests or protection bypasses
 were performed.
+Discovery live probes used `limit=1`, one ordinary request per API operation.
+These observations are a snapshot, not comprehensive pagination/schema coverage.
+RSS and Mouser/DigiKey remain fixture-tested only.
 
 ## Bugs fixed during this recheck
 
@@ -74,7 +87,7 @@ were performed.
 
 ## Remaining limits
 
-- Overall line coverage is 46%, not 100%. Many marketplace parser branches and
+- Overall line coverage is 51%, not 100%. Many marketplace parser branches and
   legacy transports remain untested by deterministic fixtures.
 - Marketplace availability depends on geography, rate limits and changing HTML.
   Historical `verified` flags are not current guarantees.
@@ -95,5 +108,5 @@ ruff check .
 python -m build
 ```
 
-The local JSON coverage report is `/tmp/opencode/extsearch-coverage.json`.
-Build artifacts are under `/tmp/opencode/extsearch-review-dist/`.
+The local JSON coverage report is `/tmp/opencode/extsearch-coverage-230.json`.
+Build artifacts are under `/tmp/opencode/extsearch-230-dist/`.

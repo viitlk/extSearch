@@ -27,10 +27,12 @@ except ImportError as exc:  # pragma: no cover - depends on the install extras
 
 from .compare import compare
 from .config import __version__
+from .discovery import discovery_catalog, discovery_search
 from .errors import ExtSearchError
 from .media import freelance_search, mod_search, video_search
 from .proxies import get_pool, set_proxies
 from .rozetka import OPERATIONS, rozetka_call
+from .saved import saved_search
 from .search import search, select, sources_catalog
 from .web import web_get, web_search
 
@@ -80,6 +82,9 @@ class SearchBody(BaseModel):
     per_source_limit: int | None = Field(None, ge=1, le=50)
     free_only: bool = False
     proxies: list[str] | None = Field(None, description='["socks5://IP:PORT"]')
+    deadline: float = Field(45, gt=0, le=300)
+    concurrency: int = Field(6, ge=1, le=20)
+    hydrate: bool = True
 
 
 class ProxyBody(BaseModel):
@@ -89,6 +94,42 @@ class ProxyBody(BaseModel):
 class RozetkaBody(BaseModel):
     arguments: dict[str, Any] = Field(default_factory=dict)
     lang: Literal["ua", "ru"] = "ua"
+
+
+class DiscoveryBody(BaseModel):
+    query: str = Field(..., min_length=1, max_length=1000)
+    limit: int = Field(10, ge=1, le=50)
+    page: int = Field(1, ge=1, le=100)
+    filters: dict[str, Any] = Field(default_factory=dict)
+
+
+class SavedBody(BaseModel):
+    name: str | None = None
+    kind: str | None = None
+    query: str | None = None
+    options: dict[str, Any] = Field(default_factory=dict)
+
+
+@app.get("/discovery/sources")
+def discovery_sources() -> dict[str, Any]:
+    return discovery_catalog()
+
+
+@app.post("/discover/{kind}")
+async def discover(kind: str, body: DiscoveryBody) -> dict[str, Any]:
+    try:
+        return await discovery_search(kind, body.query, limit=body.limit,
+                                      page=body.page, filters=body.filters)
+    except ExtSearchError as exc:
+        raise _fail(exc) from None
+
+
+@app.post("/saved/{action}")
+async def saved(action: str, body: SavedBody) -> dict[str, Any]:
+    try:
+        return await saved_search(action, body.name, body.kind, body.query, body.options)
+    except ExtSearchError as exc:
+        raise _fail(exc) from None
 
 
 @app.get("/rozetka/operations")
@@ -130,12 +171,16 @@ async def search_get(
     price_max: float | None = None,
     min_rating: float | None = None,
     strict: bool = False,
+    hydrate: bool = True,
+    deadline: float = Query(45, gt=0, le=300),
+    concurrency: int = Query(6, ge=1, le=20),
 ) -> dict[str, Any]:
     """Convenience GET for quick checks and curl."""
     try:
         return await search(q, where=where, limit=limit, page=page, sort=sort,
                             price_min=price_min, price_max=price_max,
-                            min_rating=min_rating, strict=strict)
+                            min_rating=min_rating, strict=strict, hydrate=hydrate,
+                            deadline=deadline, concurrency=concurrency)
     except ExtSearchError as exc:
         raise _fail(exc) from None
 
@@ -218,6 +263,7 @@ async def search_post(body: SearchBody) -> dict[str, Any]:
             junk_filter=body.junk_filter, include_urls=body.include_urls,
             details=body.details, per_source_limit=body.per_source_limit,
             free_only=body.free_only, proxies=body.proxies,
+            deadline=body.deadline, concurrency=body.concurrency, hydrate=body.hydrate,
         )
     except ExtSearchError as exc:
         raise _fail(exc) from None

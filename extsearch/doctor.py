@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import platform
 from importlib.metadata import PackageNotFoundError, version
 from typing import Any
@@ -44,6 +45,7 @@ async def diagnose(*, network: bool = False) -> dict[str, Any]:
         "storage": {
             "response_cache": "process memory",
             "browser_profile_exists": config.PROFILE_DIR.is_dir(),
+            "saved_database_exists": (config.HOME_DIR / "saved-searches.sqlite3").is_file(),
             "paths": "omitted for privacy; diagnostics do not create directories",
         },
         "proxies": {"count": len(get_pool()), "addresses": "omitted for privacy"},
@@ -53,6 +55,17 @@ async def diagnose(*, network: bool = False) -> dict[str, Any]:
             "HTTP API has no built-in authentication; keep it private.",
         ],
         "network": {"enabled": network, "status": "not_requested"},
+        "optional_access": {
+            name: bool(os.environ.get(variable))
+            for name, variable in {
+                "github_token": "EXTSEARCH_GITHUB_TOKEN",
+                "stackexchange_key": "EXTSEARCH_STACKEXCHANGE_KEY",
+                "mouser_key": "EXTSEARCH_MOUSER_KEY",
+                "digikey_client_id": "EXTSEARCH_DIGIKEY_CLIENT_ID",
+                "digikey_access_token": "EXTSEARCH_DIGIKEY_ACCESS_TOKEN",
+                "feed_configuration": "EXTSEARCH_FEEDS",
+            }.items()
+        },
     }
     if network:
         from .net import fetch_json

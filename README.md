@@ -4,7 +4,7 @@
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![PyPI](https://img.shields.io/pypi/v/extsearch)](https://pypi.org/project/extsearch/)
 
-**Search products across marketplaces with one Python API, CLI, HTTP API or MCP server.**
+**Search marketplaces, repositories, Q&A, packages and papers from Python, CLI, HTTP or MCP.**
 Compare offers, inspect per-source failures, and keep useful results when a
 marketplace is unavailable.
 
@@ -62,6 +62,34 @@ extsearch preserves references rather than inventing titles or prices:
 This is an abbreviated example from the local verification, **not a current
 price quote**. Inspect `sources`, `notes` and `partial` in each response.
 Strict title, price and rating filters may exclude references with unknown fields.
+
+## Beyond marketplaces (2.3.0)
+
+```bash
+extsearch discover repositories "esp32 language:python" --limit 5
+extsearch discover issues "repo:python/cpython asyncio"
+extsearch discover questions "asyncio cancellation" --filters '{"accepted":true}'
+extsearch discover packages "http client"
+extsearch discover packages requests --filters '{"registry":"pypi"}'
+extsearch discover papers "low power microcontrollers" --filters '{"year_from":2020}'
+extsearch search esp32 --where rozetka --no-hydrate --deadline 15 --concurrency 2 --json
+```
+
+Choose a category explicitly: results are not mixed with marketplace offers.
+GitHub and Crossref work without signup subject to provider quotas; PyPI supports
+exact project lookup, not full-text search. RSS needs trusted feed configuration;
+Mouser/DigiKey need your explicitly configured API access.
+
+```bash
+extsearch saved save esp32-code --kind repositories --query esp32
+extsearch saved run esp32-code
+extsearch saved history esp32-code
+extsearch saved delete esp32-code
+```
+
+Saving and running are opt-in local SQLite writes. There is no background
+scheduler; missing results do not prove removal or stock changes.
+[Discovery, configuration and saved searches](docs/discovery.md).
 
 ## Choose your interface
 
@@ -129,9 +157,10 @@ The [dated verification report](docs/recheck.md) distinguishes offline tests,
 synthetic parser fixtures and real network observations, including measured
 coverage and known gaps.
 
-The [CI workflow](.github/workflows/test.yml) is configured for those Python
-versions. **Its GitHub execution status has not been verified from this checkout.**
-Local passing tests are not presented as a passing hosted-CI badge.
+The [CI workflow](.github/workflows/test.yml) checks those Python versions.
+[GitHub CI passed for commit `3cfa860`](https://github.com/viitlk/extSearch/actions/runs/48853399950).
+Subsequent release-preparation edits still need their own CI run; a previous
+passing run is not proof that an unpublished checkout has passed hosted CI.
 
 | Capability | Current evidence |
 |---|---|
@@ -172,10 +201,12 @@ For bug reports, include the package version, command, source, error code and
   search providers and requested sites.
 - No built-in analytics or usage-reporting endpoint was found in extsearch's
   own runtime code during this review. This is not a blanket audit of dependencies.
-- Response caches and ID-to-URL maps are in process memory. The retained legacy
+- Response caches and ID-to-URL maps are in process memory. Explicit saved-search
+  actions persist queries and up to 20 observations per saved query in SQLite.
+  The retained legacy
   browser path can persist a local profile with session credentials.
 - Some card URLs are remembered only in the current process. A CLI `select`
-  invoked in a new process may require another search or return `no_url`.
+invoked in a new process may require another search or return `no_url`.
 - Comparison uses approximate title grouping and static FX rates. Variants,
   stock and final checkout prices can differ.
 - Not all sources expose prices, ratings or delivery information. Shop-profile

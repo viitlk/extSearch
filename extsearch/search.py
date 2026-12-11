@@ -12,6 +12,7 @@ import math
 import re
 import time
 from collections.abc import Callable
+from datetime import datetime, timezone
 from typing import Any, Literal
 
 from .config import to_usd
@@ -93,6 +94,9 @@ async def search(
     free_only: bool = False,
     proxies: str | list[str] | None = None,
     timeout: float | None = None,
+    deadline: float | None = 45.0,
+    concurrency: int = 6,
+    hydrate: bool = True,
     progress: Callable[[dict[str, Any]], None] | None = None,
 ) -> dict[str, Any]:
     """Find a product across the marketplaces of the selected countries.
@@ -116,6 +120,9 @@ async def search(
         free_only: OLX "give away for free" category (UA only).
         proxies: list of "TYPE://IP:PORT"; replaces the process proxy pool.
         timeout: per-marketplace timeout in seconds.
+        deadline: overall search/detail budget in seconds; None disables it.
+        concurrency: maximum active marketplace searches (1..20).
+        hydrate: False keeps Rozetka results as references without card requests.
         progress: optional callback receiving events while sources finish:
             {"event": "start"|"source"|"done"|"error", ...}. Percent is
             done/total; found is the number of items collected so far.
@@ -140,7 +147,7 @@ async def search(
     except (ValueError, TypeError, OverflowError):
         raise ExtSearchError("bad_argument", "limit, page and details must be integers") from None
     for name, value in (("price_min", price_min), ("price_max", price_max),
-                         ("min_rating", min_rating), ("timeout", timeout)):
+                         ("min_rating", min_rating), ("timeout", timeout), ("deadline", deadline)):
         if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float))
                                   or not math.isfinite(value) or value < 0):
             raise ExtSearchError("bad_argument", f"{name} must be a finite non-negative number")
@@ -148,8 +155,12 @@ async def search(
         raise ExtSearchError("bad_argument", "price_min must not exceed price_max")
     if min_rating is not None and min_rating > 5:
         raise ExtSearchError("bad_argument", "min_rating must be 0..5")
-    if timeout == 0:
-        raise ExtSearchError("bad_argument", "timeout must be positive")
+    if timeout == 0 or deadline == 0:
+        raise ExtSearchError("bad_argument", "timeout and deadline must be positive")
+    if type(concurrency) is not int or not 1 <= concurrency <= 20:
+        raise ExtSearchError("bad_argument", "concurrency must be 1..20")
+    if type(hydrate) is not bool:
+        raise ExtSearchError("bad_argument", "hydrate must be a boolean")
 
     try:
         wanted, excluded, notes = resolve(where)
@@ -196,7 +207,7 @@ async def search(
             **({"error": error} if error else {}),
         })
 
-    async def run_one(
+    async def run_source(
         mp: Marketplace,
     ) -> tuple[str, list[dict[str, Any]], dict[str, Any] | None, ExtSearchError | None]:
         source_started = time.monotonic()
@@ -207,6 +218,7 @@ async def search(
                 price_max=price_max,
                 sort=sort, strict=strict, include_urls=include_urls,
                 free_only=free_only,
+                hydrate=hydrate,
             )
             res = await asyncio.wait_for(coro, timeout) if timeout else await coro
         except asyncio.TimeoutError:
@@ -254,6 +266,24 @@ async def search(
                 info[key] = res[key]
         _report(mp, "partial" if res.get("partial") else "ok", len(items), None, source_started)
         return mp.name, items, info, None
+
+    sem = asyncio.Semaphore(concurrency)
+
+    async def run_one(mp: Marketplace):
+        async with sem:
+            source_started = time.monotonic()
+            remaining = deadline - (source_started - started_at) if deadline is not None else None
+            try:
+                if remaining is not None and remaining <= 0:
+                    raise asyncio.TimeoutError
+                if remaining is None:
+                    return await run_source(mp)
+                return await asyncio.wait_for(run_source(mp), remaining)
+            except asyncio.TimeoutError:
+                err = ExtSearchError("timeout", f"{mp.name}: overall search deadline exceeded",
+                                     source=mp.name, country=mp.country)
+                _report(mp, "error", 0, err.code, source_started)
+                return mp.name, [], {"returned": 0, "error": err.code}, err
 
     outcomes = await asyncio.gather(*(run_one(REGISTRY[name]) for name in wanted))
 
@@ -368,12 +398,23 @@ async def search(
         "sort": sort,
         "sources": sources,
         "items": merged[:limit],
+        "generated_at": datetime.now(timezone.utc).isoformat(),
     }
     if any(info.get("partial") for info in sources.values()):
         result["partial"] = True
 
     if details and details > 0:
-        await _attach_details(result["items"], min(int(details), len(result["items"])))
+        remaining = deadline - (time.monotonic() - started_at) if deadline is not None else None
+        try:
+            if remaining is not None and remaining <= 0:
+                raise asyncio.TimeoutError
+            coro = _attach_details(result["items"], min(int(details), len(result["items"])))
+            if remaining is None:
+                await coro
+            else:
+                await asyncio.wait_for(coro, remaining)
+        except asyncio.TimeoutError:
+            notes.append("detail enrichment stopped at the overall search deadline")
         result["details_loaded"] = sum(
             1 for row in result["items"] if "delivery" in row or "payment" in row)
     if failed:

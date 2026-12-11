@@ -7,6 +7,8 @@ extsearch runs requests locally; it is not a hosted search service.
 - Marketplace searches send the query and relevant filters to the selected sites.
 - Web search contacts DuckDuckGo/Bing; fetching content contacts the requested pages.
 - Video, mod and freelance tools contact their providers or search engines.
+- Discovery sends queries to the selected GitHub, Stack Exchange, npm, PyPI,
+  Crossref or component API; configured feed aliases contact their feed hosts.
 - Configured proxies carry those requests and may observe connection metadata.
 
 Review of extsearch's own runtime code found no built-in analytics, crash-upload
@@ -18,7 +20,13 @@ For example, MCP/HTTP frameworks may provide their own instrumentation hooks.
 
 Normal response caches, remembered product URLs and search rows are held in
 process memory. They are lost when the process exits; they are not a persistent
-price-history database.
+price-history database unless you explicitly use saved searches.
+
+`saved save` stores query/options; `saved run` stores up to 20 result snapshots
+per saved query, including excerpts and observed prices, in a local SQLite file.
+`saved delete` removes that query and its observation records, not forensic traces.
+There is no background scheduler. HTTP/MCP saved-search actions access the same
+store and must be limited to trusted callers. See [configuration](discovery.md).
 
 `EXTSEARCH_HOME`, `EXTSEARCH_CACHE_DIR` and `EXTSEARCH_PROFILE_DIR` configure
 paths. Merely configuring a cache directory does not enable persistent response
@@ -32,7 +40,8 @@ extsearch's control.
 ## Doctor reports
 
 `extsearch doctor` is offline by default. It reports installed versions,
-numeric settings, adapter count and whether a browser-profile directory exists.
+numeric settings, adapter count, whether local storage exists, and boolean
+presence indicators for optional integration credentials/configuration.
 It does not print the path, proxy hosts, credentials, environment dumps,
 search history, or fetched product data.
 
