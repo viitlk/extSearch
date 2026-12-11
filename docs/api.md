@@ -14,6 +14,9 @@ Interactive docs: `GET /docs`. Raw schema: `GET /openapi.json`.
 
 ## Endpoints
 
+Rozetka: `GET /rozetka/operations` and `POST /rozetka/{operation}` with
+`{"arguments": {...}, "lang": "ua"}`. See [Rozetka](rozetka.md).
+
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/health` | status, version, proxy count |
@@ -109,6 +112,10 @@ data: {"event": "source", "source": "comfy", "status": "ok", "returned": 10, "fo
 data: {"event": "done", "returned": 10, "percent": 100, "found": 30, "elapsed_ms": 3120}
 ```
 
+The stream includes a `result` event containing the full search response before
+the terminal `done` event. `error` is emitted once on failure; disconnecting
+cancels the running search.
+
 `error` events carry the usual payload (`error`, `message`, `hint`). In JavaScript
 `new EventSource("/search/stream?q=...")` works without extra libraries.
 
@@ -146,7 +153,9 @@ curl "127.0.0.1:8000/compare?q=iphone%2015&where=ua&limit=5"
 ```
 
 Groups equal products across sources and sorts them by the cheapest offer. Each
-group carries `best`, `offers[]`, `sources` and `savings`.
+group carries `best`, `offers[]` and `sources`. Single-currency savings use
+`savings` with `savings_currency`; mixed currencies use approximate
+`savings_usd` only when every offer has a USD conversion.
 
 ## `GET /item/{item_id}`
 

@@ -21,6 +21,7 @@ from .errors import ExtSearchError, OlxError
 from .marketplaces import REGISTRY, by_country, catalog, resolve
 from .media import FREELANCE_BOARDS, freelance_search, mod_search, video_search
 from .proxies import POOL, get_pool, parse_proxies, set_proxies
+from .rozetka import RozetkaClient, rozetka_call
 from .search import search, select, sources_catalog
 from .web import web_get, web_search
 
@@ -30,6 +31,7 @@ __all__ = [
     "REGISTRY",
     "ExtSearchError",
     "OlxError",
+    "RozetkaClient",
     "__version__",
     "by_country",
     "catalog",
@@ -39,6 +41,7 @@ __all__ = [
     "mod_search",
     "parse_proxies",
     "resolve",
+    "rozetka_call",
     "search",
     "select",
     "set_proxies",

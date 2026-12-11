@@ -8,6 +8,7 @@ status codes by the facades.
 from __future__ import annotations
 
 import asyncio
+import math
 import re
 import time
 from collections.abc import Callable
@@ -44,6 +45,8 @@ def _core_tokens(query: str) -> list[str]:
 
 
 def _rank(rows: list[dict[str, Any]], sort: str) -> list[dict[str, Any]]:
+    if sort == "newest":
+        return list(rows)  # adapter order is authoritative; dates may be absent
     if sort == "cheapest":
         return sorted(rows, key=lambda r: (r.get("price_usd") is None, r.get("price_usd") or 0))
     if sort == "expensive":
@@ -118,15 +121,35 @@ async def search(
             done/total; found is the number of items collected so far.
     """
     if proxies is not None:
-        set_proxies(proxies)
-    query = (query or "").strip()
+        try:
+            set_proxies(proxies)
+        except ValueError as exc:
+            raise ExtSearchError("bad_argument", str(exc)) from None
+    if not isinstance(query, str):
+        raise ExtSearchError("bad_argument", "query must be a string")
+    query = query.strip()
     if not query and not free_only:
         raise ExtSearchError("bad_argument", "query must not be empty")
     if sort not in SORTS:
         raise ExtSearchError("bad_argument", f"sort must be one of: {', '.join(SORTS)}")
-    limit = max(1, min(int(limit), 50))
-    per_source = max(1, min(int(per_source_limit or limit), 50))
-    page = max(1, int(page))
+    try:
+        limit = max(1, min(int(limit), 50))
+        per_source = max(1, min(int(per_source_limit or limit), 50))
+        page = max(1, int(page))
+        details = int(details)
+    except (ValueError, TypeError, OverflowError):
+        raise ExtSearchError("bad_argument", "limit, page and details must be integers") from None
+    for name, value in (("price_min", price_min), ("price_max", price_max),
+                         ("min_rating", min_rating), ("timeout", timeout)):
+        if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float))
+                                  or not math.isfinite(value) or value < 0):
+            raise ExtSearchError("bad_argument", f"{name} must be a finite non-negative number")
+    if price_min is not None and price_max is not None and price_min > price_max:
+        raise ExtSearchError("bad_argument", "price_min must not exceed price_max")
+    if min_rating is not None and min_rating > 5:
+        raise ExtSearchError("bad_argument", "min_rating must be 0..5")
+    if timeout == 0:
+        raise ExtSearchError("bad_argument", "timeout must be positive")
 
     try:
         wanted, excluded, notes = resolve(where)
@@ -180,8 +203,8 @@ async def search(
         try:
             coro = mp.search(
                 query, limit=per_source, page=page,
-                price_min=int(price_min) if price_min is not None else None,
-                price_max=int(price_max) if price_max is not None else None,
+                price_min=price_min,
+                price_max=price_max,
                 sort=sort, strict=strict, include_urls=include_urls,
                 free_only=free_only,
             )
@@ -206,19 +229,30 @@ async def search(
             return mp.name, [], {"returned": 0, "error": type(exc).__name__}, err
 
         items = []
-        for row in res.get("items") or []:
-            row = dict(row)
-            row["source"] = mp.name
-            row["country"] = mp.country
-            row["id"] = f"{mp.name}:{row['id']}"
-            price_usd = to_usd(row.get("price"), row.get("currency"))
-            if price_usd is not None:
-                row["price_usd"] = price_usd
-            items.append(row)
+        try:
+            if not isinstance(res, dict) or not isinstance(res.get("items", []), list):
+                raise ValueError("adapter result must have an items list")
+            for row in res.get("items") or []:
+                row = dict(row)
+                row["source"] = mp.name
+                row["country"] = mp.country
+                row["id"] = f"{mp.name}:{row['id']}"
+                price_usd = to_usd(row.get("price"), row.get("currency"))
+                if price_usd is not None:
+                    row["price_usd"] = price_usd
+                items.append(row)
+        except (KeyError, TypeError, ValueError, OverflowError) as exc:
+            err = ExtSearchError("bad_response", f"{mp.name}: invalid adapter result ({exc})",
+                                 source=mp.name, country=mp.country)
+            _report(mp, "error", 0, err.code, source_started)
+            return mp.name, [], {"returned": 0, "error": err.code}, err
         info = {"returned": len(items), "total": res.get("total")}
         if res.get("notes"):
             info["notes"] = res["notes"]
-        _report(mp, "ok", len(items), None, source_started)
+        for key in ("partial", "unhydrated", "hydration_error", "pagination"):
+            if key in res:
+                info[key] = res[key]
+        _report(mp, "partial" if res.get("partial") else "ok", len(items), None, source_started)
         return mp.name, items, info, None
 
     outcomes = await asyncio.gather(*(run_one(REGISTRY[name]) for name in wanted))
@@ -233,6 +267,8 @@ async def search(
             failures.append(err)
         if items:
             by_source[name] = items
+        if info and info.get("notes"):
+            notes.extend(info["notes"])
 
     failed = [name for name, info in sources.items()
               if info.get("error") and not by_source.get(name)]
@@ -257,7 +293,7 @@ async def search(
         before = sum(len(rows) for rows in by_source.values())
         for name in list(by_source):
             by_source[name] = [row for row in by_source[name]
-                               if (row.get("rating") or 0) >= float(min_rating)]
+                               if row.get("rating") is not None and row["rating"] >= min_rating]
             if not by_source[name]:
                 by_source.pop(name)
         dropped = before - sum(len(rows) for rows in by_source.values())
@@ -333,6 +369,8 @@ async def search(
         "sources": sources,
         "items": merged[:limit],
     }
+    if any(info.get("partial") for info in sources.values()):
+        result["partial"] = True
 
     if details and details > 0:
         await _attach_details(result["items"], min(int(details), len(result["items"])))
@@ -364,9 +402,12 @@ async def select(item_id: str, max_description_chars: int = 600) -> dict[str, An
     if mp.get is None:
         raise ExtSearchError("unavailable",
                              f"{source} has no product-card parser, search only")
-    data = await mp.get(offer_id.strip(), max_description_chars)
-    data.setdefault("source", source)
-    data.setdefault("country", mp.country)
+    try:
+        data = await mp.get(offer_id.strip(), max_description_chars)
+    except (ValueError, TypeError) as exc:
+        raise ExtSearchError("bad_argument", f"invalid {source} item ID: {offer_id}") from exc
+    data["source"] = source
+    data["country"] = mp.country
     return data
 
 
@@ -378,6 +419,8 @@ async def _attach_details(rows: list[dict[str, Any]], count: int) -> None:
     sem = asyncio.Semaphore(2)
 
     async def one(row: dict[str, Any]) -> None:
+        if row.get("partial") and row.get("details_error"):
+            return
         async with sem:
             try:
                 data = await _load_details(row["id"], 200)

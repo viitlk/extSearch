@@ -33,6 +33,7 @@ from .media import freelance_search as _freelance
 from .media import mod_search as _mods
 from .media import video_search as _video
 from .proxies import get_pool, set_proxies
+from .rozetka import OPERATIONS, rozetka_call
 from .search import search as _search
 from .search import select as _select
 from .search import sources_catalog
@@ -40,6 +41,31 @@ from .web import web_get as _web_get
 from .web import web_search as _web_search
 
 mcp = _Server("extsearch")
+
+
+@mcp.tool()
+def rozetka_operations() -> dict[str, Any]:
+    """List read-only Rozetka operations and their argument signatures."""
+    import inspect
+
+    from .rozetka import RozetkaClient
+    return {"operations": {name: str(inspect.signature(getattr(RozetkaClient(), name)))
+                           for name in OPERATIONS}}
+
+
+@mcp.tool()
+async def rozetka_api(operation: str, arguments: dict[str, Any] | None = None,
+                      lang: str = "ua") -> Any:
+    """Read-only Rozetka API: categories, products, fresh prices, specs, reviews and sellers.
+
+    Call rozetka_operations for supported names and arguments.
+    Example: operation="list_reviews", arguments={"product_id": 529127694, "limit": 3}.
+    Batch methods accept product_ids (1..60). Prices are in UAH.
+    """
+    try:
+        return await rozetka_call(operation, arguments, lang)
+    except ExtSearchError as exc:
+        return exc.as_dict()
 
 SortKey = Literal["relevance", "newest", "cheapest", "expensive",
                   "rating", "rating_asc", "reviews", "reviews_asc", "discount"]

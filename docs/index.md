@@ -1,5 +1,10 @@
 # extsearch documentation
 
+[Rozetka API integration](rozetka.md): 23 read-only operations across Python,
+MCP, HTTP and CLI; public search and batch product normalization.
+
+[Full-project recheck](recheck.md): test matrix, live observations, coverage and remaining limits.
+
 Start here, then jump to the page you need.
 
 | Page | For |
@@ -10,6 +15,10 @@ Start here, then jump to the page you need.
 | [Architecture](architecture.md) | request flow, adapter contract, network layer, ranking |
 | [Adding a marketplace](adding-a-marketplace.md) | step-by-step with two complete examples |
 | [Troubleshooting](troubleshooting.md) | symptom → cause → fix, per-marketplace quirks |
+| [Source status](source-status.md) | implemented adapters versus observed live availability |
+| [Offline demo](demo.md) | clearly labeled fixtures and terminal replay |
+| [Privacy](privacy.md) | network requests, storage, diagnostics and deployment risks |
+| [Releasing](releasing.md) | verification and publication checklist |
 
 ## The 30-second tour
 

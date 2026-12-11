@@ -20,6 +20,8 @@ logs/
 .pytest_cache/
 .ruff_cache/
 .cache/
+.coverage
+htmlcov/
 
 # Browser profiles are session credentials (Cloudflare clearance cookies live there).
 # Never commit them: they are IP-bound, short-lived and useless to anyone else.

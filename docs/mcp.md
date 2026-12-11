@@ -81,6 +81,9 @@ point the client at the URL.
 
 ## Tools
 
+Rozetka adds `rozetka_operations` and `rozetka_api(operation, arguments, lang)`.
+See [Rozetka](rozetka.md) for all 23 read-only operations.
+
 | Tool | Kind | Purpose |
 |---|---|---|
 | `marketplace_search` | async | search across countries and marketplaces |

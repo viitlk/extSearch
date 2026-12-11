@@ -48,7 +48,7 @@ def _progress_printer():
         if kind == "source":
             filled = int(width * event["percent"] / 100)
             bar = "#" * filled + "-" * (width - filled)
-            mark = "ok" if event["status"] == "ok" else event.get("error", "error")
+            mark = event["status"] if event["status"] in ("ok", "partial") else event.get("error", "error")
             sys.stderr.write(
                 f'\r[{bar}] {event["percent"]:>3}%  {event["done"]}/{event["total"]}  '
                 f'found {event["found"]:<4} {event["source"]}:{mark}'.ljust(78))
@@ -78,8 +78,11 @@ def _print_items(result: dict[str, Any]) -> None:
           f'for {result.get("query")!r} [{", ".join(result.get("where") or [])}]')
     print()
     for row in items:
+        title = row.get("title") or ""
+        if not title and row.get("partial"):
+            title = f"[ID only] {row.get('id')}"
         print(f'{_money(row.get("price"), row.get("currency")):>14}  '
-              f'{row.get("source", ""):<14} {(row.get("title") or "")[:64]}')
+              f'{row.get("source", ""):<14} {title[:64]}')
         if row.get("url"):
             url = row["url"]
             print(f'{"":>14}  {url[:110]}{"…" if len(url) > 110 else ""}')
@@ -100,6 +103,16 @@ def build_parser() -> argparse.ArgumentParser:
                                      description="Product search across marketplaces")
     parser.add_argument("--version", action="version", version=f"extsearch {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
+
+    p = sub.add_parser("doctor", help="offline installation diagnostics, safe to share")
+    p.add_argument("--json", action="store_true")
+    p.add_argument("--network", action="store_true",
+                   help="opt in to one bounded Rozetka public search check (no cards)")
+
+    p = sub.add_parser("rozetka", help="read-only Rozetka API operation")
+    p.add_argument("operation")
+    p.add_argument("--arguments", default="{}", help="JSON object with operation arguments")
+    p.add_argument("--lang", choices=("ua", "ru"), default="ua")
 
     p = sub.add_parser("search", help="search marketplaces")
     p.add_argument("query")
@@ -208,6 +221,24 @@ def run(argv: list[str] | None = None) -> int:
             return _fail(ExtSearchError("bad_argument", str(exc)))
 
     try:
+        if args.command == "doctor":
+            from .doctor import diagnose, format_report
+            report = asyncio.run(diagnose(network=args.network))
+            if args.json:
+                _print(report, True)
+            else:
+                print(format_report(report))
+            return 0 if report["ok"] else 1
+        if args.command == "rozetka":
+            from .rozetka import rozetka_call
+            try:
+                arguments = json.loads(args.arguments)
+                if not isinstance(arguments, dict):
+                    raise ValueError("arguments must be a JSON object")
+            except ValueError as exc:
+                return _fail(ExtSearchError("bad_argument", str(exc)))
+            _print(asyncio.run(rozetka_call(args.operation, arguments, args.lang)), True)
+            return 0
         if args.command == "search":
             result = asyncio.run(search(
                 args.query, where=args.where, limit=args.limit, page=args.page,

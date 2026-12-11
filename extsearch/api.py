@@ -30,6 +30,7 @@ from .config import __version__
 from .errors import ExtSearchError
 from .media import freelance_search, mod_search, video_search
 from .proxies import get_pool, set_proxies
+from .rozetka import OPERATIONS, rozetka_call
 from .search import search, select, sources_catalog
 from .web import web_get, web_search
 
@@ -85,6 +86,29 @@ class ProxyBody(BaseModel):
     proxies: list[str] | str | None = None
 
 
+class RozetkaBody(BaseModel):
+    arguments: dict[str, Any] = Field(default_factory=dict)
+    lang: Literal["ua", "ru"] = "ua"
+
+
+@app.get("/rozetka/operations")
+def rozetka_operations() -> dict[str, Any]:
+    import inspect
+
+    from .rozetka import RozetkaClient
+    return {"operations": {name: str(inspect.signature(getattr(RozetkaClient(), name)))
+                           for name in OPERATIONS}}
+
+
+@app.post("/rozetka/{operation}")
+async def rozetka_api(operation: str, body: RozetkaBody) -> Any:
+    """Call a supported read-only Rozetka operation."""
+    try:
+        return await rozetka_call(operation, body.arguments, body.lang)
+    except ExtSearchError as exc:
+        raise _fail(exc) from None
+
+
 @app.get("/health")
 def health() -> dict[str, Any]:
     return {"status": "ok", "version": __version__, "proxies": len(get_pool())}
@@ -138,14 +162,23 @@ async def search_stream(
     import json as _json
 
     queue: _asyncio.Queue[dict[str, Any] | None] = _asyncio.Queue()
+    done_event: dict[str, Any] | None = None
 
     def emit(event: dict[str, Any]) -> None:
+        nonlocal done_event
+        if event.get("event") == "done":
+            done_event = event
+            return
+        if event.get("event") == "error":
+            return  # run() emits the full exception once
         queue.put_nowait(event)
 
     async def run() -> None:
         try:
-            await search(q, where=where, limit=limit, sort=sort, min_rating=min_rating,
-                         price_min=price_min, price_max=price_max, progress=emit)
+            result = await search(q, where=where, limit=limit, sort=sort, min_rating=min_rating,
+                                  price_min=price_min, price_max=price_max, progress=emit)
+            queue.put_nowait({"event": "result", "result": result})
+            queue.put_nowait(done_event or {"event": "done", "percent": 100})
         except ExtSearchError as exc:
             queue.put_nowait({"event": "error", **exc.as_dict(), "percent": 100})
         except Exception as exc:
@@ -163,7 +196,12 @@ async def search_stream(
                     break
                 yield f"data: {_json.dumps(event, ensure_ascii=False)}\n\n"
         finally:
-            await task
+            if not task.done():
+                task.cancel()
+            try:
+                await task
+            except _asyncio.CancelledError:
+                pass
 
     return StreamingResponse(events(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache",
