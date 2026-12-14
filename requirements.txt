@@ -9,6 +9,6 @@ mcp>=2.0
 fastapi>=0.110
 uvicorn>=0.30
 
-# Rozetka search needs a real browser (optional)
+# Legacy browser path only; normal Rozetka API search does not require it
 # playwright>=1.40
 # playwright install chromium

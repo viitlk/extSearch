@@ -7,17 +7,18 @@ both as a library and as a service without touching the code.
 from __future__ import annotations
 
 import json
+import math
 import os
 from pathlib import Path
 
-__version__ = "2.2.0"
+__version__ = "2.3.0"
 
 PACKAGE_DIR = Path(__file__).resolve().parent
 
 # Cache and browser profile live outside the package (no repo clutter)
-HOME_DIR = Path(os.environ.get("EXTSEARCH_HOME", Path.home() / ".local/share/extsearch"))
-CACHE_DIR = Path(os.environ.get("EXTSEARCH_CACHE_DIR", HOME_DIR / "cache"))
-PROFILE_DIR = Path(os.environ.get("EXTSEARCH_PROFILE_DIR", HOME_DIR / "browser-profile"))
+HOME_DIR = Path(os.environ.get("EXTSEARCH_HOME", Path.home() / ".local/share/extsearch")).expanduser()
+CACHE_DIR = Path(os.environ.get("EXTSEARCH_CACHE_DIR", HOME_DIR / "cache")).expanduser()
+PROFILE_DIR = Path(os.environ.get("EXTSEARCH_PROFILE_DIR", HOME_DIR / "browser-profile")).expanduser()
 
 JUNK_FILE = PACKAGE_DIR / "junk_words.txt"
 
@@ -65,7 +66,15 @@ def _load_fx() -> dict[str, float]:
     except ValueError:
         return dict(DEFAULT_FX)
     rates = dict(DEFAULT_FX)
-    rates.update({str(k).upper(): float(v) for k, v in extra.items()})
+    if not isinstance(extra, dict):
+        return rates
+    for key, value in extra.items():
+        try:
+            rate = float(value)
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if math.isfinite(rate) and rate > 0:
+            rates[str(key).upper()] = rate
     return rates
 
 

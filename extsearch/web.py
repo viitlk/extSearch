@@ -304,6 +304,8 @@ async def web_search(query: str, limit: int = 8, fetch_top: int = 0,
     query = (query or "").strip()
     if not query:
         raise OlxError("bad_argument", "query must not be empty")
+    if provider not in ("auto", "duckduckgo", "bing"):
+        raise OlxError("bad_argument", "provider must be auto, duckduckgo or bing")
     limit = max(1, min(int(limit), 30))
     fetch_top = max(0, min(int(fetch_top), 10))
 

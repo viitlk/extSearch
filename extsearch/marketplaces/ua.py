@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from .. import catalog, catalog_extra
+from ..rozetka import get_product_card, search_products
 from . import Marketplace, register
 from .adapters import olx_adapter
 
@@ -57,7 +58,7 @@ def _extra_get(name: str):
 _UA_STORES = [
     ("prom", "Prom.ua", "seller marketplace"),
     ("foxtrot", "Foxtrot", "electronics and home appliances"),
-    ("rozetka", "Rozetka", "search needs a headful browser session; cards work via API"),
+    ("rozetka", "Rozetka", "public read-only search API with batch product details"),
     ("comfy", "Comfy", "electronics"),
     ("allo", "Allo", "electronics"),
     ("moyo", "Moyo", "electronics"),
@@ -76,10 +77,12 @@ for _name, _title, _note in _UA_STORES:
     register(Marketplace(
         name=_name, title=_title, country="ua",
         currency="USD" if _name == "auto" else "UAH",
-        # auto: different vertical. rozetka: search needs a headful browser
-        # session (Cloudflare), so it never runs in a country-wide sweep.
-        default=_name not in ("auto", "rozetka"),
-        search=(_extra_search(_name) if _is_extra else _catalog_search(_name)),
-        get=(_extra_get(_name) if _is_extra else _catalog_get(_name)),
+        verified=_name != "rozetka",
+        # AUTO.RIA is a different vertical; Rozetka now uses public API search.
+        default=_name != "auto",
+        search=(search_products if _name == "rozetka" else
+                _extra_search(_name) if _is_extra else _catalog_search(_name)),
+        get=(get_product_card if _name == "rozetka" else
+             _extra_get(_name) if _is_extra else _catalog_get(_name)),
         note=_note,
     ))

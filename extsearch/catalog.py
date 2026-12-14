@@ -246,7 +246,9 @@ def _finish(rows: list[dict[str, Any]], *, total: int, page: int, limit: int,
         if strict and row["relevance"] <= 0:
             continue
         if include_urls:
-            row["url"] = _URLS.get((source, str(row["id"])))
+            row["url"] = row.get("url") or _URLS.get((source, str(row["id"])))
+        else:
+            row.pop("url", None)
         out.append(row)
 
     # Remember search rows: some shops (Allo) render the price only via JS and
@@ -265,8 +267,8 @@ def _finish(rows: list[dict[str, Any]], *, total: int, page: int, limit: int,
         # Items without a rating go last, so "best reviews" does not start with
         # empty cards.
         out.sort(key=lambda r: (r.get("rating") is None,
-                                -r.get("rating", 0) if sort == "rating"
-                                else r.get("rating", 0)))
+                                -(r.get("rating") or 0) if sort == "rating"
+                                else (r.get("rating") or 0)))
     elif sort in (None, "relevance", ""):
         out.sort(key=lambda r: -r["relevance"])
 
@@ -275,7 +277,7 @@ def _finish(rows: list[dict[str, Any]], *, total: int, page: int, limit: int,
         "query": query,
         "page": page,
         "limit": limit,
-        "returned": len(out),
+        "returned": len(out[:limit]),
         "total": total,
         "items": out[:limit],
     }
@@ -537,8 +539,8 @@ async def rozetka_search(query: str, limit: int = 10, page: int = 1,
     import os
     from pathlib import Path
 
-    profile = Path(profile_dir or os.environ.get(
-        "ROZETKA_PROFILE", Path.home() / ".local/share/ua-marketplace/rz-profile"))
+    from .config import PROFILE_DIR
+    profile = Path(profile_dir or os.environ.get("ROZETKA_PROFILE", PROFILE_DIR)).expanduser()
     profile.mkdir(parents=True, exist_ok=True)
 
     params = {"text": query}
@@ -1085,6 +1087,11 @@ async def market_search(source: str, query: str, *, limit: int = 10, page: int =
                         price_min: int | None = None, price_max: int | None = None,
                         sort: str | None = None, strict: bool = False,
                         include_urls: bool = False) -> dict[str, Any]:
+    if source == "rozetka":
+        from .rozetka import search_products
+        return await search_products(query, limit=limit, page=page, price_min=price_min,
+                                     price_max=price_max, sort=sort, strict=strict,
+                                     include_urls=include_urls)
     searcher = SEARCHERS.get(source)
     if searcher is None:
         raise OlxError("bad_argument", f"source must be one of: {', '.join(SEARCHERS)}")
@@ -1118,5 +1125,6 @@ async def market_get(source: str, offer_id: int, *,
         raise OlxError("bad_argument",
                        f"source must be one of: {', '.join(GETTERS)}")
     if source == "rozetka":
-        return await getter(int(offer_id))
+        from .rozetka import get_product_card
+        return await get_product_card(offer_id, max_description_chars)
     return await getter(int(offer_id), max_description_chars)

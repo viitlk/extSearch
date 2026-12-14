@@ -31,7 +31,7 @@ def _group(items: list[dict[str, Any]]) -> dict[str, Any] | None:
     rows = [row for row in items if row.get("price") is not None]
     if not rows:
         return None
-    rows.sort(key=lambda r: (r.get("price_usd") or r["price"]))
+    rows.sort(key=_price_key)
     best = rows[0]
     worst = rows[-1]
     out: dict[str, Any] = {
@@ -41,9 +41,18 @@ def _group(items: list[dict[str, Any]]) -> dict[str, Any] | None:
         "best": best,
         "sources": len({row["source"] for row in rows}),
     }
-    if worst["price"] and best["price"] and worst["price"] > best["price"]:
+    currencies = {row.get("currency") for row in rows}
+    if len(currencies) == 1 and worst["price"] is not None and worst["price"] > best["price"]:
         out["savings"] = worst["price"] - best["price"]
+        out["savings_currency"] = best.get("currency")
+    elif len(currencies) > 1 and all(row.get("price_usd") is not None for row in rows):
+        out["savings_usd"] = round(worst["price_usd"] - best["price_usd"], 2)
     return out
+
+
+def _price_key(row: dict[str, Any]) -> tuple[bool, float]:
+    value = row.get("price_usd")
+    return value is None, value if value is not None else row["price"]
 
 
 async def compare(
@@ -92,7 +101,7 @@ async def compare(
         buckets.setdefault(key, []).append(item)
 
     groups = [g for g in (_group(rows) for rows in buckets.values()) if g]
-    groups.sort(key=lambda g: g["best"].get("price_usd") or g["best"]["price"])
+    groups.sort(key=lambda g: _price_key(g["best"]))
 
     return {
         "query": query,

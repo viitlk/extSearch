@@ -46,10 +46,11 @@ def _normalize(raw: str) -> str | None:
         raise ValueError(f"{raw!r}: port required, format {scheme}://IP:PORT")
     auth = ""
     if parts.username:
-        user = urllib.parse.quote(parts.username, safe="")
-        password = urllib.parse.quote(parts.password or "", safe="")
+        user = urllib.parse.quote(urllib.parse.unquote(parts.username), safe="")
+        password = urllib.parse.quote(urllib.parse.unquote(parts.password or ""), safe="")
         auth = f"{user}:{password}@"
-    return f"{scheme}://{auth}{parts.hostname}:{port}"
+    host = f"[{parts.hostname}]" if ":" in parts.hostname else parts.hostname
+    return f"{scheme}://{auth}{host}:{port}"
 
 
 def parse_proxies(raw: str | Sequence[str] | None) -> list[str]:

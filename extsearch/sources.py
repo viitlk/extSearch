@@ -260,7 +260,7 @@ async def freelance_search(query: str, boards: list[str] | None = None,
                 continue
             for item in found["results"]:
                 host = (item.get("domain") or "").lower()
-                if domain not in host:
+                if host != domain and not host.endswith("." + domain):
                     continue
                 results.append({**item, "board": board})
                 matched += 1

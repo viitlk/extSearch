@@ -136,7 +136,7 @@ def resolve(where: str | None = None) -> tuple[list[str], list[str], list[str]]:
             if name not in target:
                 target.append(name)
 
-    if not picked:
+    if not picked or any(t in ("all", "*", "everything") for t in tokens):
         picked = [mp.name for mp in _ordered() if mp.default]
     else:
         picked = [mp.name for mp in _ordered() if mp.name in picked]
